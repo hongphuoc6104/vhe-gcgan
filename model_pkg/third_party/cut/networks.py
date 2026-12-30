@@ -44,9 +44,9 @@ class Downsample(nn.Module):
     def forward(self, inp):
         if self.filt_size == 1:
             if self.pad_off == 0:
-                return inp[:, :, ::self.stride, ::self.stride]
+                return inp[:, :, ::self.stride, ::self.stride].contiguous()
             else:
-                return self.pad(inp)[:, :, ::self.stride, ::self.stride]
+                return self.pad(inp)[:, :, ::self.stride, ::self.stride].contiguous()
         else:
             return F.conv2d(self.pad(inp), self.filt, stride=self.stride, groups=inp.shape[1])
 
@@ -68,9 +68,9 @@ class Upsample(nn.Module):
     def forward(self, inp):
         ret_val = F.conv_transpose2d(self.pad(inp), self.filt, stride=self.stride, padding=1 + self.pad_size, groups=inp.shape[1])[:, :, 1:, 1:]
         if self.filt_odd:
-            return ret_val
+            return ret_val.contiguous()
         else:
-            return ret_val[:, :, :-1, :-1]
+            return ret_val[:, :, :-1, :-1].contiguous()
 
 
 def get_pad_layer(pad_type):

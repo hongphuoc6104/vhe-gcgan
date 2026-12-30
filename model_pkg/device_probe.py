@@ -21,7 +21,7 @@ def _operations():
 
 
 def _forward_backward(function, x, device):
-    leaf = x.to(device).requires_grad_(True)
+    leaf = x.detach().clone().to(device).requires_grad_(True)
     y = function(leaf)
     out = [y.detach().cpu()]
     if y.requires_grad:

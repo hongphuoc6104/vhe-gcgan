@@ -6,7 +6,7 @@
 - Tác giả: Taesung Park và Jun-Yan Zhu, 2020
 - Giấy phép: BSD 2 điều khoản. Bản gốc đầy đủ, gồm cả phần của CycleGAN, pix2pix, DCGAN và StyleGAN2: `model_pkg/third_party/cut/LICENSE`
 - Dùng trong gói: `networks.py` và `image_pool.py` trong `model_pkg/third_party/cut`
-- Thay đổi: chỉ giữ các lớp mạng được dùng, bỏ chú thích và phần chọn GPU. Công thức tính giữ nguyên. Không có mã StyleGAN2 trong gói.
+- Thay đổi: chỉ giữ các lớp mạng được dùng, bỏ chú thích và phần chọn GPU. Trong `Downsample` và `Upsample`, thêm `.contiguous()` cho kết quả bị cắt, vì tích chập trên GPU Apple tính sai với mảng không liền khối; giá trị không đổi. Công thức tính giữ nguyên. Không có mã StyleGAN2 trong gói.
 
 ## GcGAN
 

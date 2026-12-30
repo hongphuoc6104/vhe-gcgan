@@ -17,10 +17,11 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from model_pkg import adapter, checkpoint, settings, training
+from model_pkg import adapter, checkpoint, device_probe, settings, training
 from model_pkg.data import make_loader
 from model_pkg.device_probe import probe
 from model_pkg.gcgan import GcGANTrainer, lr_at, rot90_ccw, rot90_cw
+from model_pkg.third_party.cut import networks
 from shared.manifest import SettingsChangedError
 
 STEPS = 8
@@ -249,6 +250,57 @@ class TestGcGAN(unittest.TestCase):
         before = torch.get_rng_state()
         next(iter(make_loader([torch.zeros(1)], 0, 1, "cpu")))
         self.assertTrue(torch.equal(before, torch.get_rng_state()))
+
+    def test_cropped_views_are_contiguous(self):
+        x = torch.randn(2, 8, 16, 16)
+        layers = [networks.Upsample(8), networks.Upsample(8, filt_size=3), networks.Downsample(8)]
+        layers += [networks.Downsample(8, filt_size=1), networks.Downsample(8, filt_size=1, pad_off=1)]
+        for function in (*layers, rot90_cw, rot90_ccw):
+            self.assertTrue(function(x).is_contiguous())
+
+    def test_every_convolution_gets_contiguous_tensors(self):
+        seen, wrong = [], []
+
+        def look(name, tensor):
+            seen.append(name)
+            if not tensor.is_contiguous():
+                wrong.append(name)
+
+        def watch(name):
+            original = getattr(torch.nn.functional, name)
+
+            def call(x, weight, *args, **kwargs):
+                look(name, x)
+                look(name, weight)
+                y = original(x, weight, *args, **kwargs)
+                look(name, y)
+                if y.requires_grad:
+                    y.register_hook(lambda grad: look(f"{name} backward", grad))
+                return y
+
+            return mock.patch.object(torch.nn.functional, name, call)
+
+        with watch("conv2d"), watch("conv_transpose2d"):
+            adapter.parity_tensors(torch.device("cpu"))
+        kinds = {"conv2d", "conv_transpose2d", "conv2d backward", "conv_transpose2d backward"}
+        self.assertEqual(set(seen), kinds)
+        self.assertEqual(wrong, [])
+
+    def test_probe_leaves_shared_input_unchanged(self):
+        inputs = []
+        original = device_probe._forward_backward
+
+        def keep(function, x, device):
+            inputs.append((x, x.clone()))
+            return original(function, x, device)
+
+        with mock.patch.object(device_probe, "_forward_backward", keep):
+            self.assertTrue(probe(torch.device("cpu"))[0])
+        self.assertGreater(len(inputs), 2)
+        for x, before in inputs:
+            self.assertIs(x, inputs[0][0])
+            self.assertFalse(x.requires_grad)
+            self.assertTrue(torch.equal(x, before))
 
     def test_probe_names_a_missing_operation(self):
         ok, messages, details = probe(torch.device("cpu"))
