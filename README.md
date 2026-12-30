@@ -27,6 +27,8 @@ Mức bộ nhớ trên Mac chưa được đo, có thể khác A100. Lệnh ki�
 
 Trên A100, một fold mất 5,6 giờ. Thời gian trên Mac chưa được đo; lệnh kiểm tra sẽ ước tính.
 
+Máy Mac ít bộ nhớ (16 đến 24 GB) chỉ dùng để thử mã: làm theo [THU_TREN_MAC_IT_BO_NHO.md](THU_TREN_MAC_IT_BO_NHO.md), không theo các bước dưới đây.
+
 ## Cài đặt
 
 Đặt bốn gói cạnh nhau trong cùng một thư mục để dùng chung dữ liệu. Mỗi gói có môi trường riêng.
