@@ -105,13 +105,11 @@ def get_norm_layer(norm_type='instance'):
     return norm_layer
 
 
-def init_weights(net, init_type='normal', init_gain=0.02, debug=False):
+def init_weights(net, init_type='normal', init_gain=0.02):
 
     def init_func(m):
         classname = m.__class__.__name__
         if hasattr(m, 'weight') and (classname.find('Conv') != -1 or classname.find('Linear') != -1):
-            if debug:
-                print(classname)
             if init_type == 'normal':
                 init.normal_(m.weight.data, 0.0, init_gain)
             elif init_type == 'xavier':
@@ -130,9 +128,9 @@ def init_weights(net, init_type='normal', init_gain=0.02, debug=False):
     net.apply(init_func)
 
 
-def init_net(net, init_type='normal', init_gain=0.02, gpu_ids=[], debug=False, initialize_weights=True):
+def init_net(net, init_type='normal', init_gain=0.02, gpu_ids=[], initialize_weights=True):
     if initialize_weights:
-        init_weights(net, init_type, init_gain=init_gain, debug=debug)
+        init_weights(net, init_type, init_gain=init_gain)
     return net
 
 
