@@ -130,7 +130,6 @@ class TestGcGAN(unittest.TestCase):
         mine, theirs = rows(self.full), rows(other)
         gaps["losses"] = largest([[r[k] for k in keys] for r in mine], [[r[k] for k in keys] for r in theirs])
         gaps["exports"] = max(largest(read(self.full / n), read(other / n)) for n in EXPORTS)
-        print(f"\n[{label}] largest differences: {gaps}")
         self.assertEqual(max(gaps.values()), 0.0)
 
     def test_protocol_values(self):
@@ -165,7 +164,6 @@ class TestGcGAN(unittest.TestCase):
 
     def test_only_training_arrays_opened(self):
         arrays = {Path(p).name for p in OPENED if p.endswith(".npy")}
-        print("\n[opened arrays]", sorted(arrays))
         self.assertEqual(arrays, {"train_tho.npy", "train_he.npy"})
 
     def test_interrupted_and_resumed_equals_uninterrupted(self):
@@ -211,7 +209,7 @@ class TestGcGAN(unittest.TestCase):
         out = self.root / "damaged"
         out.mkdir()
         (out / "latest.pt").write_bytes(b"x")
-        with self.assertRaisesRegex(RuntimeError, "Không đọc được checkpoint"):
+        with self.assertRaisesRegex(RuntimeError, "Failed to read any checkpoint"):
             run(self.data, out)
 
     def test_non_finite_loss_keeps_last_good_checkpoint(self):
@@ -220,9 +218,9 @@ class TestGcGAN(unittest.TestCase):
         before = (out / "latest.pt").read_bytes()
         losses = {**self.result["last_losses"], "Gc": float("nan")}
         with mock.patch.object(GcGANTrainer, "step", return_value=losses):
-            with self.assertRaisesRegex(FloatingPointError, "bước 3"):
+            with self.assertRaisesRegex(FloatingPointError, "step 3"):
                 run(self.data, out)
-        self.assertTrue((out / "loi_loss.json").is_file())
+        self.assertTrue((out / "non_finite.json").is_file())
         state = read(out / "latest.pt")
         state["nets"]["netG_AB"]["model.1.weight"][0, 0, 0, 0] = float("inf")
         with self.assertRaises(FloatingPointError):
@@ -365,7 +363,6 @@ class TestGcGAN(unittest.TestCase):
             "python_random": largest(old["py_rng"], new["rng"]["python"]),
             "exports": max(largest(read(out / n), read(self.full / n)) for n in EXPORTS),
         }
-        print(f"\n[original trainer, {STEPS} steps] largest differences: {gaps}")
         self.assertEqual(max(gaps.values()), 0.0)
 
 

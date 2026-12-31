@@ -57,7 +57,7 @@ class StopFlag:
         if self.requested:
             raise KeyboardInterrupt
         self.requested = True
-        print("Đã nhận lệnh dừng: chờ xong bước hiện tại rồi lưu checkpoint.", flush=True)
+        print("Stop requested: finishing current step and saving checkpoint.", flush=True)
 
     def __enter__(self):
         if threading.current_thread() is threading.main_thread():
@@ -85,7 +85,7 @@ def choose_device(device_str):
 def verify_config(cfg, fold):
     problems = validate_protocol_lock(settings.protocol(fold), cfg)
     if problems:
-        raise SettingsChangedError("Từ chối chạy, thiết lập đã bị đổi: " + " ".join(problems))
+        raise SettingsChangedError("Refused: protocol settings changed: " + " ".join(problems))
 
 
 def run_options(fold, device, test_overrides):
@@ -98,10 +98,10 @@ def run_options(fold, device, test_overrides):
     }
     if test_overrides:
         if device.type != "cpu":
-            raise SettingsChangedError("Từ chối chạy: test_overrides chỉ dùng cho kiểm thử trên CPU.")
+            raise SettingsChangedError("Refused: test_overrides is allowed on CPU only.")
         unknown = sorted(set(test_overrides) - TEST_KEYS)
         if unknown:
-            raise SettingsChangedError(f"Từ chối chạy: không được đổi {unknown}.")
+            raise SettingsChangedError(f"Refused: cannot override {unknown}.")
         for key, value in test_overrides.items():
             (run if key in run else cfg)[key] = copy.deepcopy(value)
         cfg["test_overrides"] = True
@@ -126,7 +126,7 @@ def require_milestones(run_dir, milestones, step):
     due = [n for n in milestones if n <= step]
     missing = [name for name in settings.milestone_names(due) if not (run_dir / name).is_file()]
     if missing:
-        raise RuntimeError(f"Thiếu bộ sinh đã xuất trước đó: {missing}. Hãy khôi phục các tệp này.")
+        raise RuntimeError(f"Missing previously exported generator files: {missing}. Restore these files.")
     return settings.milestone_names(due)
 
 
@@ -134,9 +134,9 @@ def check_losses(losses, step):
     bad = {k: v for k, v in losses.items() if not math.isfinite(v)}
     if bad:
         raise FloatingPointError(
-            f"DỪNG: loss không hữu hạn (NaN/Inf) ở bước {step}: {bad}. "
-            "Checkpoint tốt gần nhất vẫn còn trong latest.pt. "
-            "Không sửa thiết lập, hãy gửi log.jsonl và loi_loss.json cho nhóm tác giả."
+            f"STOP: non-finite loss (NaN/Inf) at step {step}: {bad}. "
+            "Last valid checkpoint preserved in latest.pt. "
+            "Do not change settings; keep log.jsonl and non_finite.json for review."
         )
 
 
@@ -159,7 +159,7 @@ def train(fold, data_dir, run_dir, device_str="auto", stop_after_steps=0, test_o
     if state is not None:
         start = checkpoint.restore(trainer, ema, state, cfg)
         del state
-        print(f"Chạy tiếp từ bước {start}/{total}.", flush=True)
+        print(f"Resuming from step {start}/{total}.", flush=True)
     require_milestones(run_dir, milestones, start)
     log_path = run_dir / "log.jsonl"
     trim_log(log_path, start)
@@ -180,7 +180,7 @@ def train(fold, data_dir, run_dir, device_str="auto", stop_after_steps=0, test_o
                     check_losses(losses, n)
                 except FloatingPointError:
                     atomic_write_json(
-                        run_dir / "loi_loss.json", {"step": n, "losses": {k: repr(v) for k, v in losses.items()}}
+                        run_dir / "non_finite.json", {"step": n, "losses": {k: repr(v) for k, v in losses.items()}}
                     )
                     raise
                 update_ema(ema, trainer.netG_AB, cfg["ema_decay"])
@@ -192,10 +192,9 @@ def train(fold, data_dir, run_dir, device_str="auto", stop_after_steps=0, test_o
                     row = {"step": n, "lr": lr, "sec_per_step": speed, "peak_memory_gb": memory, **losses}
                     log.write(json.dumps(row) + "\n")
                     if n % (10 * run["log_every"]) == 0 or n == end:
-                        left = (total - n) * speed / 3600.0
                         print(
-                            f"bước {n}/{total} | {speed:.2f} giây/bước | còn khoảng {left:.1f} giờ | "
-                            f"bộ nhớ {memory:.1f} GB | G {losses['G']:.4f} | D {losses['D']:.4f}",
+                            f"step {n}/{total} | {speed:.2f}s/step | "
+                            f"peak {memory:.1f}GB | G {losses['G']:.4f} | D {losses['D']:.4f}",
                             flush=True,
                         )
                 if n in milestones:
@@ -211,7 +210,7 @@ def train(fold, data_dir, run_dir, device_str="auto", stop_after_steps=0, test_o
                     checkpoint.save(run_dir, checkpoint.pack(trainer, ema, n, cfg))
                     saved_at = time.monotonic()
                 if stop.requested and n < end:
-                    print(f"Đã lưu ở bước {n}. Chạy lại đúng lệnh cũ để tiếp tục.", flush=True)
+                    print(f"Saved at step {n}. Rerun the same command to resume.", flush=True)
                     raise KeyboardInterrupt
     files = require_milestones(run_dir, milestones, step_done)
     dev.synchronize(device)

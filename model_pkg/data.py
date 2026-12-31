@@ -25,12 +25,12 @@ class BankSteps(torch.utils.data.Dataset):
     def check(self):
         for p in self.paths:
             if not p.is_file():
-                raise FileNotFoundError(f"Thiếu tệp dữ liệu huấn luyện: {p.name}")
+                raise FileNotFoundError(f"Missing training data file: {p.name}")
             mm = np.load(str(p), mmap_mode="r")
             if mm.dtype != np.uint8 or mm.ndim != 4 or mm.shape[3] != 3 or mm.shape[0] < 1:
-                raise ValueError(f"{p.name} phải là uint8 (N, H, W, 3), nhận {mm.dtype} {mm.shape}.")
+                raise ValueError(f"{p.name} must be uint8 (N, H, W, 3), got {mm.dtype} {mm.shape}.")
             if min(mm.shape[1:3]) < self.crop:
-                raise ValueError(f"{p.name} có mảnh {mm.shape[1:3]} nhỏ hơn {self.crop}.")
+                raise ValueError(f"{p.name} has frame size {mm.shape[1:3]} smaller than crop {self.crop}.")
 
     def __getitem__(self, step):
         if self.mm is None:

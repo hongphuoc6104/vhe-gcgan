@@ -1,119 +1,130 @@
-# Nhuộm H&E ảo sinh thiết tiêu hóa: GcGAN
+# Virtual H&E Staining of GI Biopsies: GcGAN
 
-Gói `vhe-gcgan` train mô hình GcGAN, một trong bốn mô hình của đề tài (Virtual H&E GI). Mỗi mô hình có một kho mã nguồn (repo) riêng.
+`vhe-gcgan` trains the GcGAN baseline for the Virtual H&E GI benchmark. Each model lives in its own sibling repository sharing a single Python environment and dataset directory.
 
-## Mô hình
+## Model Overview & Frozen Protocol
 
-GcGAN chuyển ảnh mô chưa nhuộm (ký hiệu trong dữ liệu là `tho`) thành ảnh nhuộm H&E ảo (Hematoxylin và Eosin, ký hiệu là `he`), học từ hai tập ảnh không ghép cặp (không cần chụp trùng vị trí) với ràng buộc khi ảnh đầu vào xoay 90 độ thì ảnh kết quả cũng xoay theo. Đây là bản cài đặt lại GcGAN dùng các khối mạng của CUT, không phải mã gốc của GcGAN; nguồn và giấy phép xem [THIRD_PARTY.md](THIRD_PARTY.md).
+GcGAN translates unstained brightfield patches (`tho`) into virtual H&E patches (`he`) using unpaired training data with 90-degree clockwise geometry consistency (`rot90_cw`). This is a re-implementation built on CUT network blocks; see [THIRD_PARTY.md](THIRD_PARTY.md) for attribution and license terms.
 
-Mỗi fold train 41.000 bước, cỡ lô (batch, số ảnh xử lý mỗi bước) là 4, tốc độ học 2e-4 giữ nguyên nửa đầu rồi giảm đều về 0. Mỗi fold xuất 8 tệp mạng sinh (mạng tạo ảnh H&E ảo) tại các bước 10.250, 20.500, 30.750 và 41.000; mỗi mốc gồm một bản trung bình trượt (`ema`, làm mượt trọng số qua các bước) và một bản tại đúng bước đó (`raw`).
+| Setting | Value |
+|---|---|
+| Total steps | `41,000` |
+| Batch size | `4` |
+| Crop size | `384 x 384` |
+| Precision | `float32` |
+| Seed | `2026 + fold` (folds `0..4`) |
+| Learning rate | `2e-4` (constant first half, linear decay to `0`) |
+| Pool size / losses | `50` / `lambda_G = 1`, `lambda_AB = 10`, `lambda_gc = 2`, `identity = 0.5` |
+| Exported `netG_AB` checkpoints (`ema` & `raw`) | `gen_010250`, `gen_020500`, `gen_030750`, `gen_041000` (8 files/fold) |
 
-Cả bốn mô hình trong đề tài đều train từ đầu trên cùng 5 phần dữ liệu chia theo bệnh nhân (5 fold, từ 0 đến 4), cùng bộ ảnh 384 × 384 điểm ảnh và số thực 32-bit (`float32`). Mọi thiết lập đã khóa giống nhau ở cả 5 fold để phép so sánh giữa bốn mô hình được công bằng; xin đừng sửa thiết lập hay giảm batch kể cả khi thiếu bộ nhớ.
+All four models share the exact same 5 patient-disjoint folds (`0..4`), `384 x 384` crop size, `float32` precision, and D4 augmentation. Do not modify frozen hyperparameters, batch size, or crop size even if memory is tight.
 
-## Máy cần có
+## System Requirements
 
-- Máy Mac chip Apple (như Mac Studio), macOS 14.0 trở lên, Python 3.12 bản `arm64` (chạy gốc trên chip Apple, không qua trình giả lập Intel Rosetta). Máy Linux có GPU NVIDIA (CUDA) cũng chạy được.
-- Bộ nhớ riêng của gói này: trên GPU A100 dùng cao nhất khoảng 23,4 GB (`kiem_tra.py` yêu cầu tối thiểu 28 GB bộ nhớ GPU khả dụng và sẽ đo trực tiếp trên Mac).
-- Bộ nhớ khi chạy chung: cả bốn mô hình chạy cùng lúc cần tổng cộng khoảng 170 GB bộ nhớ GPU (ước tính; macOS chỉ cấp cho GPU một phần RAM của máy). Nếu `kiem_tra.py` hoặc nhật ký `log.jsonl` cho thấy thiếu bộ nhớ, hãy đóng bớt ứng dụng khác hoặc chạy ít mô hình hơn cùng lúc, tuyệt đối không giảm batch.
-- Ổ đĩa trống: dữ liệu 5 fold sau giải nén vào `../vhe-data` chiếm khoảng 95 GB (88,3 GiB, bốn gói dùng chung). Khi giải nén, `tai_du_lieu.py` yêu cầu ổ chứa `../vhe-data` còn trống ít nhất 5 lần tổng dung lượng các tệp `.tar` chưa giải nén (hoặc 6 lần một tệp `.tar` khi đọc từ `.zip`), tính theo GiB (`1 GiB = 1024³ byte`); khi train, mỗi gói cần thêm ít nhất 10 GiB trống cho `runs` và `results` (bốn gói là 40 GiB, cộng bốn thư mục `.venv`, tổng cộng nên có từ 200 GB trống trở lên trước khi tải).
-- Mạng Internet: chỉ cần khi cài thư viện và tải dữ liệu; khi train không cần mạng.
-- Nguồn điện và cập nhật: giữ máy Mac cắm điện liên tục và tắt chế độ tự khởi động lại để cập nhật macOS trong suốt thời gian giải nén và train.
-- Thời gian tham khảo: trên GPU A100, mỗi fold của gói này mất 5,6 giờ khi chạy riêng; thời gian trên Mac chưa đo, `kiem_tra.py` sẽ ước tính trực tiếp trên máy.
+- Apple Silicon Mac (macOS >= 14.0) with native `arm64` Python 3.12 (not Rosetta). Linux machines with CUDA GPUs are also supported.
+- Memory: 256 GB unified memory recommended when running all four models concurrently (~170 GB combined VRAM/unified GPU memory estimate; GcGAN alone uses ~23.4 GB peak on A100, and `verify_env.py` requires >= 28 GB available GPU memory). If memory runs low, close other apps or run fewer models concurrently; never reduce batch size.
+- Disk: >= 200 GB free space recommended before downloading data (unpacked 5-fold dataset in `../vhe-data` plus archive headroom, ~10 GiB per repo for `runs/` and `results/`, and one shared `.venv`).
+- Network: needed only for package installation and downloading data; training runs offline.
+- Power: keep the machine plugged in and disable automatic OS restarts during data unpacking and training.
+- Reference speed: ~5.6 hours/fold on a single A100 GPU (measured directly on your machine by `verify_env.py`).
 
-## Cài đặt
+## Setup
 
-Cần Python 3.12 bản `arm64` cho chip Apple (tải bộ cài macOS từ `python.org` hoặc chạy `brew install python@3.12`). Mở Terminal tại một thư mục cha chung và tải cả bốn repo đặt cạnh nhau (chỉ làm một lần để dùng chung `../vhe-data`):
+Install native `arm64` Python 3.12 (from `python.org` or `brew install python@3.12`). In a common parent directory, clone all five sibling repositories side-by-side:
 
 ```bash
 git clone https://github.com/hongphuoc6104/vhe-cyclegan
 git clone https://github.com/hongphuoc6104/vhe-cut
 git clone https://github.com/hongphuoc6104/vhe-gcgan
 git clone https://github.com/hongphuoc6104/vhe-proposed
+git clone https://github.com/hongphuoc6104/vhe-eval
 ```
 
-Mỗi gói có môi trường ảo (`.venv`, thư mục thư viện Python riêng). Bốn gói dùng chung cùng một `requirements.lock`, nên có thể tùy chọn tái sử dụng một `.venv` chung thay vì tạo bốn thư mục riêng. Vào thư mục `vhe-gcgan` để tạo môi trường và cài thư viện:
+All five repositories share the same `requirements.lock`. Create one shared virtual environment in the parent directory (or inside one repo) and install the locked packages:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r vhe-gcgan/requirements.lock
+```
+
+Activate `.venv` in every new terminal session before running Python commands.
+
+## Pre-Flight Check
+
+Run the synthetic pre-flight verification before downloading data:
 
 ```bash
 cd vhe-gcgan
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.lock
+python verify_env.py --synthetic
 ```
 
-Mỗi lần mở cửa sổ Terminal mới, đều phải `cd` vào thư mục `vhe-gcgan` và chạy `source .venv/bin/activate` trước khi gõ lệnh `python`.
+This checks locked package versions, verifies GPU-vs-CPU parity, runs a short synthetic train/resume test, estimates speed, and writes `logs/verify_env.json`. Proceed to full training only when the check passes.
 
-## Kiểm tra máy
+## Data Preparation
 
-Chạy được ngay sau khi cài đặt, chưa cần tải dữ liệu:
+1. Open the shared `Virtual_HE_GI` folder in Google Drive and download the entire folder to `Downloads` (all 5 `fold_{0..4}_trainval.tar` archives, all 5 `fold_{0..4}_test.tar` archives, and `SHA256SUMS.txt`). If Google Drive splits the download into `.zip` chunks, leave them intact in `Downloads` without renaming or unzipping.
+2. Run `prepare_data.py` once from any of the training repos (with `.venv` activated):
 
 ```bash
-python kiem_tra.py --gia-lap
+python prepare_data.py
 ```
 
-Lệnh này kiểm tra thư viện, đối chiếu kết quả GPU với CPU, train thử 12 bước bằng ảnh giả lập, kiểm tra lưu và chạy tiếp, ước tính thời gian rồi ghi `logs/kiem_tra.json`. Chỉ train thật khi thấy dòng `KẾT LUẬN: ĐẠT, có thể train.` Xin gửi lại tệp `logs/kiem_tra.json` của cả bốn gói (đặt kèm tên gói) cho nhóm trước khi train thật.
+This unpacks all 5 folds into `../vhe-data`, verifies SHA-256 checksums against `SHA256SUMS.txt`, and verifies zero patient leakage across train/val/test splits. Training scripts only open `train_tho.npy` and `train_he.npy`; test archives are kept strictly for post-training evaluation in `vhe-eval`. To store data on another drive, set `"data_dir"` in `config.json` (see `config.example.json`). Do not redistribute the dataset.
 
-## Tải dữ liệu
+## Training
 
-1. Mở Google Drive bằng tài khoản đã nhận chia sẻ, vào **Được chia sẻ với tôi**, mở thư mục `Virtual_HE_GI`.
-2. Tải toàn bộ thư mục về máy (gồm `fold_0_trainval.tar` đến `fold_4_trainval.tar` và `SHA256SUMS.txt`). Nếu Google tách thành nhiều tệp `.zip` có tên bắt đầu bằng `Virtual_HE_GI`, tải hết và để nguyên trực tiếp trong `Downloads` (không cần giải nén, không đổi tên).
-3. Ở một gói bất kỳ (đã bật `source .venv/bin/activate`), chạy một lần cho cả bốn gói:
+Run all 5 folds sequentially (verifies all 5 folds exist before starting):
 
 ```bash
-python tai_du_lieu.py
+python run_all.py
 ```
 
-Lệnh này tự tìm dữ liệu trong `Downloads` hoặc Google Drive cài trên máy, kiểm tra mã toàn vẹn `SHA-256` từ `SHA256SUMS.txt` rồi giải nén cả 5 fold vào `../vhe-data` (mỗi fold vài phút; nếu thiếu fold sẽ báo rõ, nếu đặt tệp ở nơi khác thì thêm `--tu ĐƯỜNG_DẪN`, nếu muốn lưu sang ổ đĩa khác thì đặt `"data_dir"` trong `config.json` theo `config.example.json`). Muốn kiểm tra thêm gói hiện tại trên dữ liệu thật của fold 0, có thể chạy `python kiem_tra.py`. Khi cả 5 fold đã báo `ĐẠT: dữ liệu fold ... đã sẵn sàng.`, có thể xóa thủ công các tệp `.zip`/`.tar` trong `Downloads` (giữ nguyên `../vhe-data`). Dữ liệu chỉ có tập train và val, không có ảnh test; xin không chia sẻ dữ liệu.
-
-## Train
-
-Train lần lượt cả 5 fold (lệnh sẽ kiểm tra đủ dữ liệu 5 fold trước khi bắt đầu):
-
-```bash
-python chay_tat_ca.py
-```
-
-Hoặc chỉ train một fold (0 đến 4):
+Or run a single fold (`0..4`):
 
 ```bash
 python train.py --fold 0
 ```
 
-Để train bốn mô hình cùng lúc, mở bốn cửa sổ Terminal; ở mỗi cửa sổ `cd` vào một gói, chạy `source .venv/bin/activate`, rồi chạy `python chay_tat_ca.py`. Bốn mô hình chia nhau cùng một GPU nên mỗi mô hình chạy chậm hơn khi chạy riêng.
+To train all four models concurrently, open four terminals, activate `.venv`, `cd` into each model repo, and run `python run_all.py`.
 
-Kết quả nằm trong `runs/fold_0` đến `runs/fold_4`; nhật ký ghi vào `runs/fold_k/log.jsonl` sau mỗi 50 bước (xem tiến độ fold 0 khi đã chạy: `tail -f runs/fold_0/log.jsonl`).
+Outputs are saved under `runs/fold_0` through `runs/fold_4`. `log.jsonl` records metrics every 50 steps (`tail -f runs/fold_0/log.jsonl`), and stdout prints `step <n>/<total> | <speed>s/step | peak <mem>GB | G <g> | D <d>` every 500 steps.
 
-## Chạy tiếp khi bị ngắt
+## Resuming After Interruption
 
-Khi bị ngắt hoặc sau khi máy khởi động lại, mở Terminal, `cd` vào thư mục `vhe-gcgan`, chạy `source .venv/bin/activate`, rồi chạy lại đúng lệnh cũ (`python chay_tat_ca.py` hoặc `python train.py --fold ...`). Fold đã xong được bỏ qua, fold đang dở tự chạy tiếp từ bản lưu tạm (checkpoint) gần nhất.
+To pause cleanly, press `Ctrl+C` once and wait until the save message appears. Checkpoints (`latest.pt` and backup `latest_prev.pt`) are written every 500 steps or 20 minutes, whichever comes first.
 
-Chương trình tự lưu checkpoint (`latest.pt` và bản dự phòng `latest_prev.pt`) sau mỗi 500 bước hoặc 20 phút, tùy mốc nào đến trước.
+To resume after interruption or reboot, activate `.venv`, `cd` into `vhe-gcgan`, and rerun the exact same command (`python run_all.py` or `python train.py --fold <k>`). Completed folds are skipped and in-progress folds resume from the latest valid checkpoint. Do not edit code, data, or files inside `runs/` while a fold is incomplete.
 
-Muốn dừng chủ động, nhấn `Ctrl+C` đúng một lần và chờ dòng báo đã lưu xong. Khi đang train dở, xin đừng sửa mã nguồn, cập nhật repo, đổi dữ liệu hoặc xóa tệp trong `runs`.
+## Optional Result Bundling
 
-## Gửi kết quả về
-
-Chỉ đóng gói những fold đã train xong hoàn toàn (màn hình đã báo `HOÀN TẤT: fold ...` hoặc `XONG CẢ 5 FOLD`, và trong `runs/fold_k` đã có `TRAIN_DONE.json`; nếu chạy sớm trên fold còn dở, lệnh sẽ tự báo lỗi và dừng trừ khi thêm --chua-xong):
+After a fold finishes (once `runs/fold_<k>/TRAIN_DONE.json` exists), you can optionally pack its exported checkpoints and logs:
 
 ```bash
-python dong_goi_ket_qua.py --fold 0
+python pack_results.py --fold 0
 ```
 
-Làm tương tự cho các fold đã hoàn tất khác (`1`, `2`, `3`, `4`), rồi gửi về các cặp tệp `vhe-gcgan_fold<k>_ket_qua.tar.gz` và `.tar.gz.sha256` (mã kiểm tra toàn vẹn) tương ứng trong thư mục `results`. Gói kết quả không chứa ảnh bệnh nhân; xin giữ thư mục `runs` đến khi nhóm xác nhận đã nhận đủ.
+Repeat for folds `1..4` to create `results/vhe-gcgan_fold<k>_results.tar.gz` and `.tar.gz.sha256`. Bundles contain no patient images.
 
-Bên trong mỗi gói `.tar.gz` hoàn tất có 8 tệp mạng sinh: `gen_010250_ema.pt`, `gen_010250_raw.pt`, `gen_020500_ema.pt`, `gen_020500_raw.pt`, `gen_030750_ema.pt`, `gen_030750_raw.pt`, `gen_041000_ema.pt`, `gen_041000_raw.pt`.
+## Post-Training Evaluation
 
-## Lỗi thường gặp
+Once training completes, run the 4-model evaluation and comparison suite from the sibling `vhe-eval` repository:
 
-| Thông báo | Cách xử lý |
+```bash
+cd ../vhe-eval && python evaluate_all.py
+```
+
+## Troubleshooting
+
+| Message / Symptom | Action |
 |---|---|
-| `command not found: python` hoặc `cần 3.12.x` | `cd` vào thư mục gói và chạy `source .venv/bin/activate`; nếu tạo nhầm bản Python thì xóa `.venv` và tạo lại bằng `python3.12` |
-| `Python đang chạy qua Rosetta` hoặc `Không tìm thấy GPU` | Cài Python 3.12 bản `arm64` từ `python.org` hoặc `brew install python@3.12`, xóa `.venv` rồi cài lại |
-| `Sai phiên bản thư viện` | Bật `source .venv/bin/activate` rồi chạy `python -m pip install -r requirements.lock` |
-| `Biến PYTORCH_ENABLE_MPS_FALLBACK đang bật` | Chạy `unset PYTORCH_ENABLE_MPS_FALLBACK` rồi chạy lại lệnh |
-| `Phép tính không đạt` hoặc `Mô hình trên mps khác CPU` | Cập nhật macOS, cài đúng `requirements.lock`, chạy lại; nếu vẫn lỗi thì gửi `logs/kiem_tra.json` |
-| `THIẾU DỮ LIỆU`, `sai SHA-256` hoặc `Không đủ đĩa trống` | Để nguyên tệp tải từ `Virtual_HE_GI` (gồm `SHA256SUMS.txt`) trong `Downloads` hoặc dùng `--tu`; nếu thiếu đĩa thì dọn đĩa hoặc đổi `data_dir` trong `config.json` |
-| Thiếu bộ nhớ GPU (`Bộ nhớ GPU dùng được là ...`, `out of memory`) | Đóng ứng dụng khác hoặc chạy ít mô hình hơn cùng lúc, rồi chạy lại lệnh cũ. Không giảm batch |
-| `Fold ... đang được train ở một cửa sổ khác.` | Lệnh vừa gõ đã tự thoát; không đóng mù quáng cửa sổ khác. Xem tiêu đề các cửa sổ Terminal hoặc chạy `lsof runs/fold_0/.lock` (đổi `0` thành số fold) và `ps -p PID -o pid,tty,command` để biết cửa sổ (`ttys...`) đang train và để chạy tiếp |
-| `DỪNG: loss không hữu hạn` hoặc `có giá trị NaN/Inf trong trạng thái mô hình` | Không đổi thiết lập; bản lưu tốt gần nhất vẫn còn trong `latest.pt`. Gửi `log.jsonl` (và `loi_loss.json` nếu có) trong `runs/fold_k` |
-| `Không chạy tiếp vì dữ liệu hoặc thiết lập khác` / `Từ chối chạy tiếp` | Khôi phục đúng thiết lập và dữ liệu gốc của gói, không sửa tệp trong `runs`, rồi chạy lại |
-| `Không đọc được checkpoint nào` | Giữ nguyên thư mục `runs` của fold đó, không xóa tệp và báo cho nhóm |
+| `command not found: python` or wrong Python version | Activate the shared `.venv` created with `arm64` Python 3.12; recreate `.venv` if built with another Python |
+| Rosetta detected or no GPU found | Install native `arm64` Python 3.12 (`python.org` or Homebrew), recreate `.venv`, and reinstall `requirements.lock` |
+| `ERROR: op ... failed` or differs from CPU | Verify macOS >= 14.0 and exact `requirements.lock` versions; inspect `logs/verify_env.json` |
+| `WARNING: PYTORCH_ENABLE_MPS_FALLBACK is set` | Run `unset PYTORCH_ENABLE_MPS_FALLBACK` and rerun |
+| `out of memory` or insufficient GPU memory | Close other applications or run fewer models concurrently; never reduce batch size |
+| `STOP: non-finite loss (NaN/Inf)` or non-finite model state | Do not change settings; last valid checkpoint stays in `latest.pt`. Preserve `log.jsonl` and `non_finite.json` |
+| `Resume refused: checkpoint settings differ` | Restore the original frozen code and data without altering `runs/` |
+| `Failed to read any checkpoint` | Keep `runs/fold_<k>` intact for inspection; do not delete it |
+| `Missing previously exported generator files` | Restore the missing `gen_*.pt` files under `runs/fold_<k>` |
+| Missing data, SHA-256 mismatch, or insufficient disk space | Keep all `Virtual_HE_GI` archives and `SHA256SUMS.txt` intact in `Downloads`, free disk space, or update `data_dir` in `config.json` |

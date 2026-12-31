@@ -69,14 +69,14 @@ def probe(device):
             gap = float(np.max([relative_difference(a, b) for a, b in zip(function(device), function(cpu))]))
         except (NotImplementedError, RuntimeError, TypeError) as exc:
             ok = False
-            messages.append(f"LỖI: phép tính '{name}' không chạy được trên {device.type}: {str(exc)[:300]}")
+            messages.append(f"ERROR: op '{name}' failed on {device.type}: {str(exc)[:300]}")
             continue
         details[name] = gap
         if not gap <= OP_TOLERANCE:
             ok = False
-            messages.append(f"LỖI: phép tính '{name}' trên {device.type} lệch CPU {gap:.2e} (cho phép {OP_TOLERANCE:.0e}).")
+            messages.append(f"ERROR: op '{name}' on {device.type} differs from CPU by {gap:.2e} (limit {OP_TOLERANCE:.0e}).")
     if ok:
         messages.append(
-            f"ĐẠT: {len(checks)} phép tính trên {device.type} khớp CPU, lệch lớn nhất {max(details.values()):.1e}."
+            f"PASS: {len(checks)} ops on {device.type} match CPU (max diff {max(details.values()):.1e})."
         )
     return ok, messages, details

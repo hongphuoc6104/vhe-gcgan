@@ -49,9 +49,9 @@ def require_finite(value, step):
     bad = bad_tensors(value)
     if bad:
         raise FloatingPointError(
-            f"DỪNG: có giá trị NaN/Inf trong trạng thái mô hình ở bước {step}: {bad[:3]}. "
-            "Không ghi đè checkpoint; checkpoint tốt gần nhất vẫn còn trong latest.pt. "
-            "Không sửa thiết lập, hãy gửi log.jsonl cho nhóm tác giả."
+            f"STOP: non-finite values (NaN/Inf) in model state at step {step}: {bad[:3]}. "
+            "Checkpoint not overwritten; last valid checkpoint preserved in latest.pt. "
+            "Do not change settings; keep log.jsonl for review."
         )
 
 
@@ -90,16 +90,16 @@ def load(run_dir):
         try:
             state = torch.load(path, map_location="cpu", weights_only=False)
             if not isinstance(state, dict) or "step" not in state or "rng" not in state:
-                raise ValueError("thiếu dữ liệu")
+                raise ValueError("missing required fields")
         except Exception as exc:
             failures.append(f"{path.name}: {type(exc).__name__}")
-            print(f"CẢNH BÁO: không đọc được {path.name}, thử bản lưu khác.", flush=True)
+            print(f"WARNING: failed to read {path.name}, trying another checkpoint.", flush=True)
             continue
         return state
     if failures:
         raise RuntimeError(
-            "Không đọc được checkpoint nào (" + ", ".join(failures) + "). "
-            "Dừng lại để tránh train lại từ đầu ngoài ý muốn."
+            "Failed to read any checkpoint (" + ", ".join(failures) + "). "
+            "Stopping to avoid restarting from scratch."
         )
     return None
 
@@ -108,7 +108,7 @@ def restore(trainer, ema, state, run_config):
     old = state["run_config"]
     if old != run_config:
         changed = sorted(k for k in set(old) | set(run_config) if old.get(k) != run_config.get(k))
-        raise ValueError(f"Từ chối chạy tiếp: checkpoint dùng thiết lập khác ở {changed}.")
+        raise ValueError(f"Resume refused: checkpoint settings differ at {changed}.")
     for name in NETS:
         getattr(trainer, name).load_state_dict(state["nets"][name])
     ema.clear()

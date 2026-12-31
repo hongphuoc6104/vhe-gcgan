@@ -29,15 +29,15 @@ def get_protocol_config(fold):
 
 def preflight_check(repo_root, weights_dir, device, allow_cpu_test=False, skip_kaiko_download=False):
     if device == "cpu" and not allow_cpu_test:
-        return {"ok": False, "messages": ["LỖI: không train thật trên CPU."], "details": {}}
+        return {"ok": False, "messages": ["ERROR: CPU training is not allowed."], "details": {}}
     try:
         chosen = training.choose_device(device)
     except RuntimeError as exc:
-        return {"ok": False, "messages": [f"LỖI: {exc}"], "details": {}}
-    messages = [f"Thiết bị: {chosen.type}; PyTorch {torch.__version__}; độ chính xác float32."]
+        return {"ok": False, "messages": [f"ERROR: {exc}"], "details": {}}
+    messages = [f"Device: {chosen.type}; PyTorch {torch.__version__}; precision float32."]
     if chosen.type == "mps" and dev.mps_fallback_enabled():
         messages.append(
-            "CẢNH BÁO: PYTORCH_ENABLE_MPS_FALLBACK đang bật, một số phép tính có thể chạy trên CPU và rất chậm."
+            "WARNING: PYTORCH_ENABLE_MPS_FALLBACK is set; some ops may fall back to CPU and run slowly."
         )
     ok, probe_messages, details = probe(chosen)
     dev.empty_cache(chosen)
@@ -73,7 +73,7 @@ def run_training(
 
 def list_return_artifacts(run_dir, include_latest=False):
     root = Path(run_dir)
-    names = settings.milestone_names() + ["log.jsonl", "loi_loss.json", "run_manifest.json", "TRAIN_DONE.json"]
+    names = settings.milestone_names() + ["log.jsonl", "non_finite.json", "run_manifest.json", "TRAIN_DONE.json"]
     if include_latest:
         names.append("latest.pt")
     return [root / name for name in names if (root / name).is_file()]

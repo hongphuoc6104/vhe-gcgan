@@ -1,20 +1,20 @@
-# Mã nguồn và công trình của bên thứ ba
+# Third-party code and work
 
 ## CUT (Contrastive Unpaired Translation)
 
-- Nguồn: https://github.com/taesungp/contrastive-unpaired-translation
-- Tác giả: Taesung Park và Jun-Yan Zhu, 2020
-- Giấy phép: BSD 2 điều khoản. Bản gốc đầy đủ, gồm cả phần của CycleGAN, pix2pix, DCGAN và StyleGAN2: `model_pkg/third_party/cut/LICENSE`
-- Dùng trong gói: `networks.py` và `image_pool.py` trong `model_pkg/third_party/cut`
-- Thay đổi: chỉ giữ các lớp mạng được dùng, bỏ chú thích và phần chọn GPU. Trong `Downsample` và `Upsample`, thêm `.contiguous()` cho kết quả bị cắt, vì tích chập trên GPU Apple tính sai với mảng không liền khối; giá trị không đổi. Công thức tính giữ nguyên. Không có mã StyleGAN2 trong gói.
+- Source: https://github.com/taesungp/contrastive-unpaired-translation
+- Authors: Taesung Park and Jun-Yan Zhu, 2020
+- License: BSD 2-Clause. The full original license file, including notices for CycleGAN, pix2pix, DCGAN, and StyleGAN2, is kept in `model_pkg/third_party/cut/LICENSE`.
+- Used here: `networks.py` and `image_pool.py` under `model_pkg/third_party/cut`.
+- Changes: kept only the network blocks used by this model; removed comments and device-index selection; added `.contiguous()` to cropped outputs in `Downsample` and `Upsample` because Apple MPS convolutions produced incorrect outputs on non-contiguous tensors (values are unchanged). Mathematical operations are unchanged. StyleGAN2 networks are not included.
 
 ## GcGAN
 
-- Bài báo: H. Fu, M. Gong, C. Wang, K. Batmanghelich, K. Zhang, D. Tao. Geometry-Consistent Generative Adversarial Networks for One-Sided Unsupervised Domain Mapping. CVPR 2019. https://arxiv.org/abs/1809.05852
-- Mã gốc: https://github.com/hufu6371/GcGAN
-- Giấy phép: kho gốc không có tệp giấy phép; README của kho ghi mã chỉ dùng cho nghiên cứu.
-- Dùng trong gói: phương pháp và công thức hàm mất mát, được cài đặt lại trong `model_pkg/gcgan.py`. Gói không kèm tệp nào của kho gốc.
+- Paper: H. Fu, M. Gong, C. Wang, K. Batmanghelich, K. Zhang, D. Tao. Geometry-Consistent Generative Adversarial Networks for One-Sided Unsupervised Domain Mapping. CVPR 2019. https://arxiv.org/abs/1809.05852
+- Upstream repository: https://github.com/hufu6371/GcGAN
+- License: upstream repository has no license file; its README states the code is for research use only.
+- Used here: method and loss formulation re-implemented in `model_pkg/gcgan.py`. No source file from the upstream repository is included.
 
-## Thư viện Python
+## Python packages
 
-Các thư viện trong `requirements.lock` được cài từ PyPI theo giấy phép riêng của từng thư viện.
+Packages in `requirements.lock` are installed from PyPI under their respective licenses.

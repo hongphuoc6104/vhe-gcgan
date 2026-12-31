@@ -50,7 +50,7 @@ FROZEN = {
 
 def protocol(fold):
     if type(fold) is not int or fold not in range(5):
-        raise ValueError(f"fold phải là số nguyên từ 0 đến 4, nhận {fold!r}.")
+        raise ValueError(f"Fold must be an integer in 0..4, got {fold!r}.")
     out = copy.deepcopy(FROZEN)
     out.update({"fold": fold, "seed": 2026 + fold})
     return out
